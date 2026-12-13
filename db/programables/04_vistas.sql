@@ -111,3 +111,103 @@ LEFT JOIN LATERAL (
     WHERE a.inscripcion_id = i.id AND a.vigente
 ) asi ON TRUE;
 
+-- ---------------------------------------------------------------------
+-- V06 | Vista: v_asignaciones_vigentes
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE VIEW v_asignaciones_vigentes AS
+SELECT a.id AS asignacion_id,
+       i.convocatoria_id,
+       u.cedula,
+       u.apellidos || ' ' || u.nombres AS estudiante,
+       ca.nombre AS carrera,
+       e.nombre AS empresa,
+       e.ciudad AS ciudad_empresa,
+       a.tipo,
+       a.motivo,
+       a.asignado_en::date AS fecha,
+       r.apellidos || ' ' || r.nombres AS registrado_por
+FROM asignacion a
+JOIN inscripcion i ON i.id = a.inscripcion_id
+JOIN usuario u ON u.id = i.estudiante_id
+JOIN carrera ca ON ca.id = u.carrera_id
+JOIN empresa e ON e.id = a.empresa_id
+JOIN usuario r ON r.id = a.asignado_por
+WHERE a.vigente;
+
+-- ---------------------------------------------------------------------
+-- V07 | Vista: v_pendientes_reubicar
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE VIEW v_pendientes_reubicar AS
+SELECT i.id AS inscripcion_id,
+       i.convocatoria_id,
+       u.apellidos || ' ' || u.nombres AS estudiante,
+       u.ciudad,
+       u.sector,
+       e.nombre AS empresa_elegida,
+       i.fecha_hora
+FROM inscripcion i
+JOIN usuario u ON u.id = i.estudiante_id
+JOIN empresa e ON e.id = i.empresa_id
+WHERE COALESCE((SELECT v.cumple FROM verificacion v
+                 WHERE v.inscripcion_id = i.id
+                 ORDER BY v.verificado_en DESC, v.id DESC LIMIT 1), FALSE)
+  AND NOT EXISTS (SELECT 1 FROM asignacion a
+                   WHERE a.inscripcion_id = i.id AND a.vigente);
+
+-- ---------------------------------------------------------------------
+-- V08 | Vista: v_evaluaciones_detalle
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE VIEW v_evaluaciones_detalle AS
+SELECT ev.id AS evaluacion_id,
+       p.nombre AS periodo,
+       u.apellidos || ' ' || u.nombres AS estudiante,
+       e.nombre AS empresa,
+       ev.valoracion,
+       CASE ev.valoracion
+           WHEN 'muy bueno' THEN 5 WHEN 'bueno' THEN 4 WHEN 'regular' THEN 3
+           WHEN 'malo' THEN 2 ELSE 1
+       END AS puntaje,
+       ev.fecha,
+       ev.observaciones
+FROM evaluacion ev
+JOIN asignacion a ON a.id = ev.asignacion_id
+JOIN inscripcion i ON i.id = a.inscripcion_id
+JOIN convocatoria c ON c.id = i.convocatoria_id
+JOIN periodo p ON p.id = c.periodo_id
+JOIN usuario u ON u.id = i.estudiante_id
+JOIN empresa e ON e.id = a.empresa_id;
+
+-- ---------------------------------------------------------------------
+-- V09 | Vista: v_resumen_convocatoria
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE VIEW v_resumen_convocatoria AS
+SELECT c.id AS convocatoria_id,
+       c.nombre AS convocatoria,
+       fn_estado_convocatoria(c.apertura, c.cierre) AS estado,
+       COALESCE(v.total, 0) AS vacantes_totales,
+       count(DISTINCT i.id) AS inscritos,
+       count(DISTINCT a.id) AS asignados,
+       round(100.0 * count(DISTINCT a.id) / NULLIF(v.total, 0), 1) AS porcentaje_ocupacion
+FROM convocatoria c
+LEFT JOIN (SELECT convocatoria_id, sum(cantidad)::INTEGER AS total
+           FROM vacante
+           GROUP BY convocatoria_id) v ON v.convocatoria_id = c.id
+LEFT JOIN inscripcion i ON i.convocatoria_id = c.id
+LEFT JOIN asignacion a ON a.inscripcion_id = i.id AND a.vigente
+GROUP BY c.id, c.nombre, c.apertura, c.cierre, v.total;
+
+-- ---------------------------------------------------------------------
+-- V10 | Vista: v_bitacora_detalle
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE VIEW v_bitacora_detalle AS
+SELECT b.id AS bitacora_id,
+       b.fecha::timestamp(0) AS fecha,
+       COALESCE(u.apellidos || ' ' || u.nombres, 'Sistema') AS usuario,
+       COALESCE(u.rol, '-') AS rol,
+       b.accion,
+       b.entidad,
+       b.entidad_id,
+       b.detalle
+FROM bitacora b
+LEFT JOIN usuario u ON u.id = b.usuario_id;
+
