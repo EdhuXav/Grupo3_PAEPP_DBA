@@ -72,6 +72,22 @@ Ejecuta 43 pruebas funcionales (PF-01 a PF-43). Cada una realiza la operación d
 escribe `docs/resultados_pruebas.md` y `.json` con los datos usados, el resultado esperado y el obtenido.
 Trabaja sobre `TEST_DATABASE_URL` (reiniciándola con los scripts de `db/`); **no modifica** la base de trabajo.
 
+## Elementos programables (Unidad 2)
+
+La carpeta `db/programables/` contiene 50 elementos programables de PostgreSQL (10 funciones, 10 disparadores, 10 cursores explícitos, 10 vistas y 10 procedimientos almacenados), pensados para ejecutarse en el **SQL Editor de Supabase** (también funcionan en PostgreSQL 16 local).
+
+| Archivo | Contenido |
+|---|---|
+| `00_datos_prueba.sql` | Datos adicionales para las pruebas (usuarios, empresas, convocatorias, inscripciones, etc.) |
+| `01_funciones.sql` | F01-F10 |
+| `02_disparadores.sql` | T01-T10 (con sus funciones `tf_*`) |
+| `03_cursores.sql` | C01-C10 |
+| `04_vistas.sql` | V01-V10 |
+| `05_procedimientos.sql` | P01-P10 |
+| `06_pruebas.sql` | Código de prueba de los 50 elementos (utilidades `fn_probar` y `pb_*` al inicio) |
+
+Orden de ejecución en Supabase: `db/01_schema.sql`, `db/02_datos_demo.sql`, `00`, `01`, `02`, `03`, `04`, `05` y, por último, los pasos de `06_pruebas.sql` de uno en uno (el editor muestra solo el resultado de la última sentencia). Las pruebas suponen la base recién cargada.
+
 ## Estructura
 ```
 db/            01_schema.sql, 02_datos_demo.sql
