@@ -55,3 +55,59 @@ JOIN usuario u ON u.id = i.estudiante_id
 JOIN carrera ca ON ca.id = u.carrera_id
 JOIN empresa e ON e.id = i.empresa_id;
 
+-- ---------------------------------------------------------------------
+-- V04 | Vista: v_empresas_convenio
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE VIEW v_empresas_convenio AS
+SELECT e.id AS empresa_id,
+       e.nombre AS empresa,
+       e.ciudad,
+       e.sector,
+       e.responsable_laboral,
+       ult.fecha_fin AS convenio_hasta,
+       fn_convenio_vigente(e.id) AS vigente,
+       ult.fecha_fin - current_date AS dias_restantes
+FROM empresa e
+LEFT JOIN LATERAL (
+    SELECT c.fecha_fin
+    FROM convenio c
+    WHERE c.empresa_id = e.id
+    ORDER BY c.fecha_fin DESC
+    LIMIT 1
+) ult ON TRUE;
+
+-- ---------------------------------------------------------------------
+-- V05 | Vista: v_estado_estudiante
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE VIEW v_estado_estudiante AS
+SELECT i.id AS inscripcion_id,
+       i.convocatoria_id,
+       u.cedula,
+       u.apellidos || ' ' || u.nombres AS estudiante,
+       pref.nombre AS empresa_elegida,
+       ver.asignaturas_aprobadas,
+       ver.cumple,
+       asi.empresa AS empresa_asignada,
+       CASE
+           WHEN asi.empresa IS NOT NULL THEN 'ASIGNADO'
+           WHEN ver.cumple IS NULL      THEN 'INSCRITO (sin verificar)'
+           WHEN ver.cumple              THEN 'PENDIENTE DE ASIGNACION'
+           ELSE 'NO CUMPLE'
+       END AS estado
+FROM inscripcion i
+JOIN usuario u ON u.id = i.estudiante_id
+JOIN empresa pref ON pref.id = i.empresa_id
+LEFT JOIN LATERAL (
+    SELECT v.asignaturas_aprobadas, v.cumple
+    FROM verificacion v
+    WHERE v.inscripcion_id = i.id
+    ORDER BY v.verificado_en DESC, v.id DESC
+    LIMIT 1
+) ver ON TRUE
+LEFT JOIN LATERAL (
+    SELECT e.nombre AS empresa
+    FROM asignacion a
+    JOIN empresa e ON e.id = a.empresa_id
+    WHERE a.inscripcion_id = i.id AND a.vigente
+) asi ON TRUE;
+
