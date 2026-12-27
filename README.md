@@ -1,104 +1,74 @@
-# Plataforma de asignación y evaluación de prácticas preprofesionales
+# Proyecto_Gestion_Practicas_Pre_Profesionales
+Repositorio que alojará el proyecto de semestre para la materia Administración de Bases de Datos
 
-Proyecto integrador — UTEQ, Facultad de Ciencias de la Computación, Ingeniería de Software.
-Primera versión funcional: aplicación web con **Node.js + Express**, vistas **EJS** y **PostgreSQL 16**.
+SIGPP gestiona las prácticas laborales de la UTEQ, desde el listado de estudiantes habilitados hasta la resolución
+de fin. Usa Django y PostgreSQL (Supabase). No usa el ORM para consultar ni escribir datos: lee con vistas y funciones
+y escribe con procedimientos almacenados.
 
-## Qué incluye
-- Registro de estudiantes con validación de cédula en tiempo real y confirmación de datos; inicio y cierre de sesión; roles de estudiante, coordinador y administrador.
-- Administración (registrar, consultar, actualizar, eliminar) de **facultades**, **carreras**, **períodos** (un solo período activo), **convocatorias** (dentro de un período, con carreras participantes), **vacantes** por convocatoria y **empresas**.
-- Cuentas del personal y bitácora de acciones (administrador).
-- Scripts SQL en `db/` y 43 pruebas funcionales en `test/`.
+## Requisitos
+- Una versión de Python compatible con Django 6.1.
+- PostgreSQL 14 o superior, o un proyecto de Supabase.
 
-Estado de requisitos: 9 completados (RF-01, 02, 04, 05, 07, 09, 10, 20, 21), 2 en desarrollo (RF-03, RF-11) y 10 pendientes. El detalle está en el informe técnico (entregado aparte).
-
-## Tecnologías
-Node.js ≥ 20.6 (probado con 22), Express 4, EJS 3, `pg` 8 (node-postgres), PostgreSQL 16. Contraseñas con `scrypt` (módulo `crypto` de Node). Sin otras dependencias.
-
-## 1. Requisitos previos
-- Node.js 20.6 o superior y npm.
-- PostgreSQL 16 en ejecución y acceso con un usuario administrador (por ejemplo `postgres`).
-
-## 2. Configurar PostgreSQL
-Cree un rol y **dos** bases de datos: la de trabajo y una exclusiva para las pruebas (las pruebas la reinician).
-Sustituya `SU_CLAVE` por una contraseña propia.
-
-```bash
-psql -U postgres -c "CREATE ROLE practicas_app LOGIN PASSWORD 'SU_CLAVE'"
-psql -U postgres -c "CREATE DATABASE practicas OWNER practicas_app"
-psql -U postgres -c "CREATE DATABASE practicas_test OWNER practicas_app"
+## 1. Preparar el proyecto
+```
+python -m venv venv
+venv\Scripts\activate
+pip install -r requirements.txt
 ```
 
-## 3. Variables de entorno y dependencias
-```bash
-cp .env.example .env      # en Windows: copy .env.example .env
-npm install
+Crea un archivo `.env` en la raíz con los datos de conexión. No lo subas al repositorio:
 ```
-Edite `.env` y reemplace `CAMBIAR_CLAVE` por su contraseña en `DATABASE_URL` y `TEST_DATABASE_URL`. El archivo `.env` no se publica en Git.
-La base indicada en `TEST_DATABASE_URL` debe terminar en `_test`; si no, las pruebas se niegan a ejecutarse.
+DB_NAME=
+DB_USER=
+DB_PASSWORD=
+DB_HOST=
+DB_PORT=5432
+```
 
-## 4. Inicializar la base de datos
-```bash
-npm run db:init            # ejecuta db/01_schema.sql y db/02_datos_demo.sql
-```
-**Atención:** este comando borra y recrea las tablas de la base de trabajo. Úselo solo la primera vez o cuando quiera volver al estado inicial.
+Con un PostgreSQL local sin SSL añade `DB_SSLMODE=disable`. Crea esa base en UTF-8 y con una configuración regional que
+no sea `C`: con `C`, `Ñ` y `ñ` cuentan como letras distintas al buscar repetidos. Para publicar el sistema define también `SECRET_KEY`,
+`DEBUG=False` y `ALLOWED_HOSTS`.
 
-## 5. Crear las cuentas de demostración
-```bash
-npm run db:seed-usuarios
-```
-Crea un administrador y un coordinador (no sobrescribe los que ya existan). Las contraseñas de demostración pueden cambiarse al crearlas:
-```bash
-ADMIN_PASSWORD='otra-clave' COORD_PASSWORD='otra-clave' npm run db:seed-usuarios   # Linux/macOS
-```
-| Rol | Cédula | Contraseña por defecto (solo demostración) |
+## 2. Instalar la base de datos
+Ejecuta los archivos completos en el editor SQL de Supabase, en este orden:
+
+| Orden | Archivo | Contenido |
 |---|---|---|
-| Administrador | 1200000014 | Admin2026* |
-| Coordinador | 1200000022 | Coord2026* |
+| 1 | `sql/schema.sql` | 21 tablas, índices y feriados. **Solo en una base nueva** |
+| 2 | `sql/programables/04_vistas.sql` | 28 vistas |
+| 3 | `sql/programables/01_funciones.sql` | 33 funciones de lectura |
+| 4 | `sql/programables/02_disparadores.sql` | 10 disparadores y la regla de datos fijos del usuario |
+| 5 | `sql/programables/03_cursores.sql` | 10 funciones con cursores |
+| 6 | `sql/programables/05_procedimientos.sql` | 53 procedimientos almacenados |
 
-Los estudiantes se registran desde `/registro` con una cédula ecuatoriana válida (10 dígitos y dígito verificador correcto).
-Los datos de facultades, carreras (incluido el mínimo de asignaturas), empresas y períodos de `db/02_datos_demo.sql` son de **demostración**, no datos institucionales confirmados.
+Las vistas (04) van antes que las funciones (01) porque varias funciones las usan. Con el orden numérico, la
+instalación falla.
 
-## 6. Ejecutar la aplicación
-```bash
-npm start                  # http://localhost:3000   (puerto configurable con PORT en .env)
-npm run dev                # modo desarrollo con recarga automática
+- `schema.sql` no borra nada: si las tablas ya existen, se detiene sin cambiar la base.
+- Los cinco programables son repetibles. Para actualizar una base con el modelo actual, ejecuta solo esos cinco.
+- Una base que todavía tenga los programables del modelo anterior necesita antes otros pasos:
+  ver `sql/PENDIENTES_LIMPIEZA.md`.
+- No hace falta `python manage.py migrate`. Al arrancar, Django avisa de migraciones pendientes; puedes ignorarlo.
+
+## 3. Crear la primera cuenta de administrador
+Una base nueva no tiene usuarios. Abre `python manage.py shell` y ejecuta estas líneas con tus datos:
+```python
+from getpass import getpass
+from django.contrib.auth.hashers import make_password
+from core.bd import valor
+datos = ['0000000000', 'Nombres', 'Apellidos', 'correo@uteq.edu.ec', make_password(getpass('Contraseña: ')), 'administrador']
+valor('CALL sp_crear_usuario(%s, %s, %s, %s, %s, %s, NULL, NULL, NULL)', datos)
 ```
 
-## 7. Ejecutar las pruebas
-```bash
-npm test
+Muestra el número de la cuenta creada. Después, desde el sistema, esa cuenta crea la facultad, la carrera y las cuentas
+de coordinación y tutoría.
+
+## 4. Ejecutar
 ```
-Ejecuta 43 pruebas funcionales (PF-01 a PF-43). Cada una realiza la operación desde la aplicación y la comprueba directamente en PostgreSQL;
-escribe `docs/resultados_pruebas.md` y `.json` con los datos usados, el resultado esperado y el obtenido.
-Trabaja sobre `TEST_DATABASE_URL` (reiniciándola con los scripts de `db/`); **no modifica** la base de trabajo.
-
-## Elementos programables (Unidad 2)
-
-La carpeta `db/programables/` contiene 50 elementos programables de PostgreSQL (10 funciones, 10 disparadores, 10 cursores explícitos, 10 vistas y 10 procedimientos almacenados), pensados para ejecutarse en el **SQL Editor de Supabase** (también funcionan en PostgreSQL 16 local).
-
-| Archivo | Contenido |
-|---|---|
-| `00_datos_prueba.sql` | Datos adicionales para las pruebas (usuarios, empresas, convocatorias, inscripciones, etc.) |
-| `01_funciones.sql` | F01-F10 |
-| `02_disparadores.sql` | T01-T10 (con sus funciones `tf_*`) |
-| `03_cursores.sql` | C01-C10 |
-| `04_vistas.sql` | V01-V10 |
-| `05_procedimientos.sql` | P01-P10 |
-| `06_pruebas.sql` | Código de prueba de los 50 elementos (utilidades `fn_probar` y `pb_*` al inicio) |
-
-Orden de ejecución en Supabase: `db/01_schema.sql`, `db/02_datos_demo.sql`, `00`, `01`, `02`, `03`, `04`, `05` y, por último, los pasos de `06_pruebas.sql` de uno en uno (el editor muestra solo el resultado de la última sentencia). Las pruebas suponen la base recién cargada.
-
-## Estructura
-```
-db/            01_schema.sql, 02_datos_demo.sql
-src/           app.js, server.js, db.js, auth.js, validaciones.js, errores.js
-src/routes/    autenticacion, facultades, carreras, periodos, convocatorias, vacantes, empresas, usuarios
-src/views/     plantillas EJS      src/public/   estilos y script de registro
-src/scripts/   iniciar_bd.js, crear_usuarios_iniciales.js
-test/          pruebas.js          docs/         resultados de pruebas y distribución del trabajo
+python manage.py runserver
 ```
 
-## Seguridad y limitaciones
-- Contraseñas con `scrypt` y sal; consultas parametrizadas (`$1, $2, …`); control de acceso por rol; sesiones con cookie `httpOnly` y `SameSite=Lax`.
-- No hay tokens CSRF ni HTTPS: la versión está pensada para ejecución local. Cambie las contraseñas de demostración antes de cualquier otro uso.
-- No hay conexión con el SGA ni con el Registro Civil: la cédula se valida por formato y dígito verificador.
+## Más información
+- `LEEME_MODULOS.md`: roles, recorrido del proceso y programables que usa cada pantalla.
+- `sql/demo_cursores_disparadores.sql`: demostración de los cursores y disparadores. Deshace todo al final.
+- `CLAUDE.md`: reglas de arquitectura.

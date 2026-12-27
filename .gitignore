@@ -1,5 +1,13 @@
-node_modules/
+# Contraseñas y configuración local
 .env
-*.log
-# El informe técnico se entrega aparte (ZIP y carpeta compartida), no va a GitHub
-informe/
+
+# Entorno de Python
+venv/
+__pycache__/
+*.pyc
+
+# Copias de seguridad locales
+_respaldo_diseno_anterior/
+
+# Editor
+.vscode/
